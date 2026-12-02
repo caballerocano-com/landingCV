@@ -1854,13 +1854,44 @@ function renderUploadQueue() {
   });
 }
 
+// pdfkit (used to embed photos in the presupuesto/contrato PDF annex) can
+// only draw JPEG and PNG — not WEBP, HEIC, etc. Browsers can decode any
+// image format they can display, so instead of teaching the server a new
+// format we re-encode anything that isn't already JPEG/PNG to PNG here,
+// before it ever reaches disk. jpeg/png pass through untouched (no point
+// re-encoding and losing quality), video/documento files aren't touched.
+async function toPdfCompatibleImage(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/jpeg' || file.type === 'image/png') {
+    return file;
+  }
+
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return file; // Can't decode it here either — let it through as before.
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0);
+  bitmap.close();
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return file;
+
+  const pngName = file.name.replace(/\.[^.]+$/, '') + '.png';
+  return new File([blob], pngName, { type: 'image/png' });
+}
+
 async function onUploadConfirm() {
   if (queueFiles.length === 0) return;
 
   const formData = new FormData();
   formData.append('proyecto_id', proyectoId);
   for (const file of queueFiles) {
-    formData.append('files', file);
+    formData.append('files', await toPdfCompatibleImage(file));
   }
 
   const confirmBtn = document.getElementById('btn-upload-confirm');

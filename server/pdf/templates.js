@@ -330,9 +330,15 @@ function drawFotosAnexo(doc, fotos) {
     if (existsSync(filePath)) {
       try {
         doc.image(filePath, x, y, { fit: [cellW, cellH], align: 'center', valign: 'center' });
-      } catch {
-        // Skip a corrupt/unreadable image rather than aborting the whole PDF.
+      } catch (err) {
+        // Skip a corrupt/unreadable image (or one in a format pdfkit can't
+        // draw, e.g. WEBP/HEIC — it only supports JPEG and PNG) rather than
+        // aborting the whole PDF, but log it: otherwise this fails silently
+        // and the only symptom is a blank cell in the generated PDF.
+        console.error(`drawFotosAnexo: no se pudo dibujar ${filePath}:`, err.message);
       }
+    } else {
+      console.error(`drawFotosAnexo: no existe el archivo ${filePath}`);
     }
 
     if (foto.descripcion) {
