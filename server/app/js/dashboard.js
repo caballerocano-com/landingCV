@@ -6,24 +6,41 @@ if (await guard()) {
   mountChrome('dashboard', 'Proyectos activos');
   loadProjects();
 
-  window.addEventListener('pageshow', () => {
-    loadProjects();
+  // pageshow fires after every load, not just when the page is restored
+  // from the back/forward cache — persisted distinguishes the two. Without
+  // this check, a fresh load always fired loadProjects() a second time
+  // while the first call's fetch could still be in flight, and since the
+  // list used to be cleared before that fetch rather than right before
+  // rendering, both calls' cards could land on top of each other.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) loadProjects();
   });
 }
 
+// A monotonically increasing token: if a newer call starts before an
+// older one's fetch resolves, the older one's result is discarded instead
+// of being rendered (which would either duplicate or race with the newer
+// one for who clears the list last).
+let loadToken = 0;
+
 async function loadProjects() {
+  const token = ++loadToken;
   const listEl = document.getElementById('projects-list');
-  listEl.textContent = '';
 
   let proyectos;
   try {
     proyectos = await apiFetch('/proyectos');
   } catch {
+    if (token !== loadToken) return;
+    listEl.textContent = '';
     listEl.appendChild(el('div', { className: 'empty-state', text: 'No se pudieron cargar los proyectos.' }));
     return;
   }
 
+  if (token !== loadToken) return;
+
   const activos = (proyectos || []).filter((p) => p.estado !== 'finalizado');
+  listEl.textContent = '';
 
   if (activos.length === 0) {
     listEl.appendChild(el('div', { className: 'empty-state' }, [

@@ -41,8 +41,13 @@ async function init() {
 
   loadProjects();
 
-  window.addEventListener('pageshow', () => {
-    loadProjects();
+  // persisted is true only when the page comes back from the browser's
+  // back/forward cache; without checking it, pageshow fires on every fresh
+  // load too, redundantly re-triggering loadProjects() right after the
+  // call above (see dashboard.js for the duplicate-rendering bug this
+  // caused there).
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) loadProjects();
   });
 }
 
