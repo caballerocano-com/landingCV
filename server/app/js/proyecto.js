@@ -965,6 +965,25 @@ function buildPresupuestoEditForm(p) {
   form.appendChild(el('div', { className: 'grid grid-2' }, [estadoField, porcentajeField]));
   form.appendChild(notasField);
 
+  // Which of the proyecto's uploaded fotos go in THIS presupuesto's own
+  // annex — independent of any other presupuesto on the same proyecto
+  // (e.g. each one showing the flooring option it actually prices).
+  const selectedFotoIds = new Set(p.foto_ids || []);
+  const fotosDisponibles = archivosCache.filter((a) => a.tipo === 'foto');
+  const fotosField = el('div', { className: 'field' }, [
+    el('label', { text: 'Fotos de este presupuesto (anexo al final del PDF)' }),
+  ]);
+  if (fotosDisponibles.length === 0) {
+    fotosField.appendChild(el('p', { className: 'text-muted', text: 'Sube fotos en la sección "Archivos" del proyecto para poder elegirlas aquí.' }));
+  } else {
+    const grid = el('div', { className: 'foto-picker-grid' });
+    for (const a of fotosDisponibles) {
+      grid.appendChild(buildFotoPickerThumb(a, selectedFotoIds));
+    }
+    fotosField.appendChild(grid);
+  }
+  form.appendChild(fotosField);
+
   const actions = el('div', { style: 'display:flex; gap:10px;' });
   const saveBtn = el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Guardar' });
   const cancelBtn = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Cancelar' });
@@ -981,6 +1000,7 @@ function buildPresupuestoEditForm(p) {
         estado: estadoSelect.value,
         porcentaje_cobro: parseInt(porcentajeSelect.value, 10),
         notas: notasArea.value,
+        archivo_ids: [...selectedFotoIds],
       }),
     });
     editingDoc = null;
@@ -988,6 +1008,28 @@ function buildPresupuestoEditForm(p) {
   });
 
   return form;
+}
+
+function buildFotoPickerThumb(archivo, selectedSet) {
+  const src = `/storage/proyectos/${proyectoId}/${archivo.filename}`;
+  const thumb = el('button', {
+    type: 'button',
+    className: 'foto-picker-thumb' + (selectedSet.has(archivo.id) ? ' is-selected' : ''),
+    title: archivo.descripcion || '',
+  }, [
+    el('img', { src }),
+    el('span', { className: 'foto-picker-check' }, el('i', { className: 'ti ti-check' })),
+  ]);
+  thumb.addEventListener('click', () => {
+    if (selectedSet.has(archivo.id)) {
+      selectedSet.delete(archivo.id);
+      thumb.classList.remove('is-selected');
+    } else {
+      selectedSet.add(archivo.id);
+      thumb.classList.add('is-selected');
+    }
+  });
+  return thumb;
 }
 
 function buildPresupuestoRow(p) {
@@ -1051,11 +1093,6 @@ function renderPresupuestos() {
   const porcentaje = el('select', {}, [100, 50, 40, 30].map((v) => el('option', { value: v, text: `${v}%` })));
   form.appendChild(fieldWrap('% a solicitar', porcentaje));
 
-  const anexoCheckPres = el('input', { type: 'checkbox', id: 'check-anexo-pres' });
-  form.appendChild(el('div', { className: 'anexo-check-row', style: 'display:none; width:100%;' },
-    el('label', {}, [anexoCheckPres, ' Incluir anexo de fotos de obra'])
-  ));
-
   form.appendChild(el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Nuevo presupuesto' }));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1064,13 +1101,11 @@ function renderPresupuestos() {
       body: JSON.stringify({
         proyecto_id: proyectoId,
         porcentaje_cobro: parseInt(porcentaje.value, 10),
-        incluirFotos: anexoCheckPres.checked,
       }),
     });
     await loadProject();
   });
   formWrap.appendChild(form);
-  updateAnexoCheckVisibility(archivosCache);
 }
 
 // ── Facturas (+ rectificativas) ──────────────────────────────────────
@@ -1655,9 +1690,7 @@ async function loadArchivos() {
 
 function updateAnexoCheckVisibility(archivos) {
   const hasFotos = (archivos || []).some((a) => a.tipo === 'foto');
-  const checkPres = document.getElementById('check-anexo-pres');
   const checkEnc = document.getElementById('check-anexo-enc');
-  if (checkPres) checkPres.closest('.anexo-check-row').style.display = hasFotos ? '' : 'none';
   if (checkEnc) checkEnc.closest('.anexo-check-row').style.display = hasFotos ? '' : 'none';
 }
 

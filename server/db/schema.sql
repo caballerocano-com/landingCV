@@ -147,6 +147,15 @@ CREATE TABLE IF NOT EXISTS archivos (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+-- Which of the proyecto's archivos (tipo='foto') are attached as the photo
+-- annex of a given presupuesto — e.g. three presupuestos on the same
+-- proyecto comparing flooring options can each carry only their own photo.
+CREATE TABLE IF NOT EXISTS presupuesto_fotos (
+  presupuesto_id INTEGER NOT NULL REFERENCES presupuestos(id) ON DELETE CASCADE,
+  archivo_id INTEGER NOT NULL REFERENCES archivos(id) ON DELETE CASCADE,
+  PRIMARY KEY (presupuesto_id, archivo_id)
+);
+
 CREATE TABLE IF NOT EXISTS notas (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   proyecto_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,

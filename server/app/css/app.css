@@ -737,6 +737,47 @@ a.stat-pill:hover {
   padding-bottom: 8px;
 }
 
+.foto-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.foto-picker-thumb {
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  padding: 0;
+  border: 2px solid var(--border);
+  background: var(--bg-alt);
+  cursor: pointer;
+}
+.foto-picker-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.foto-picker-thumb.is-selected {
+  border-color: var(--accent);
+}
+.foto-picker-check {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(241, 90, 36, 0.45);
+  color: var(--white);
+  font-size: 22px;
+}
+.foto-picker-thumb.is-selected .foto-picker-check {
+  display: flex;
+}
+
 .archivo-thumb {
   flex: 0 0 auto;
   width: 140px;

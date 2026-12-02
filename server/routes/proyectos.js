@@ -76,7 +76,9 @@ export default async function proyectosRoutes(app) {
 
     const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(req.params.id);
     const horas = db.prepare('SELECT * FROM horas WHERE proyecto_id = ? ORDER BY fecha DESC').all(req.params.id);
-    const presupuestos = db.prepare('SELECT * FROM presupuestos WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id);
+    const fotoIdsStmt = db.prepare('SELECT archivo_id FROM presupuesto_fotos WHERE presupuesto_id = ?');
+    const presupuestos = db.prepare('SELECT * FROM presupuestos WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id)
+      .map((p) => ({ ...p, foto_ids: fotoIdsStmt.all(p.id).map((r) => r.archivo_id) }));
     const facturas = db.prepare('SELECT * FROM facturas WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id);
     const contratos = db.prepare('SELECT * FROM contratos WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id);
     const ingresos = db.prepare(
