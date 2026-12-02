@@ -2,6 +2,13 @@ import { apiFetch } from './api.js';
 import { guard } from './auth.js';
 import { el, badge, mountChrome } from './ui.js';
 
+// A monotonically increasing token: if a newer call starts before an
+// older one's fetch resolves, the older one's result is discarded instead
+// of being rendered (which would either duplicate or race with the newer
+// one for who clears the list last). Declared before the guard() block
+// below since loadProjects() (called synchronously there) closes over it.
+let loadToken = 0;
+
 if (await guard()) {
   mountChrome('dashboard', 'Proyectos activos');
   loadProjects();
@@ -16,12 +23,6 @@ if (await guard()) {
     if (e.persisted) loadProjects();
   });
 }
-
-// A monotonically increasing token: if a newer call starts before an
-// older one's fetch resolves, the older one's result is discarded instead
-// of being rendered (which would either duplicate or race with the newer
-// one for who clears the list last).
-let loadToken = 0;
 
 async function loadProjects() {
   const token = ++loadToken;
