@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS conceptos (
   precio_unitario REAL DEFAULT 0,
   unidad TEXT DEFAULT 'ud',
   completado INTEGER DEFAULT 0,
-  orden INTEGER DEFAULT 0
+  orden INTEGER DEFAULT 0,
+  excluido INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS presupuestos (

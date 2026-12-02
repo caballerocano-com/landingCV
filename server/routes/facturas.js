@@ -74,7 +74,7 @@ export default async function facturasRoutes(app) {
     const cliente = proyecto.cliente_id
       ? db.prepare('SELECT * FROM clientes WHERE id = ?').get(proyecto.cliente_id)
       : null;
-    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(proyecto_id);
+    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? AND excluido = 0 ORDER BY orden ASC, id ASC').all(proyecto_id);
 
     // No numero is assigned here: a borrador is not a real fiscal document
     // yet, so it must not consume a slot in the factura/rectificativa series.
@@ -176,7 +176,7 @@ export default async function facturasRoutes(app) {
     const cliente = proyecto?.cliente_id
       ? db.prepare('SELECT * FROM clientes WHERE id = ?').get(proyecto.cliente_id)
       : null;
-    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(factura.proyecto_id);
+    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? AND excluido = 0 ORDER BY orden ASC, id ASC').all(factura.proyecto_id);
     const facturaOriginal = factura.factura_original_id
       ? db.prepare('SELECT * FROM facturas WHERE id = ?').get(factura.factura_original_id)
       : null;

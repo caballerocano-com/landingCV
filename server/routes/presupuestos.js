@@ -30,7 +30,7 @@ export default async function presupuestosRoutes(app) {
     const cliente = proyecto.cliente_id
       ? db.prepare('SELECT * FROM clientes WHERE id = ?').get(proyecto.cliente_id)
       : null;
-    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(proyecto_id);
+    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? AND excluido = 0 ORDER BY orden ASC, id ASC').all(proyecto_id);
     const fotos = incluirFotos
       ? db.prepare(`SELECT * FROM archivos WHERE proyecto_id = ? AND tipo = 'foto' ORDER BY created_at ASC`).all(proyecto_id)
       : [];
@@ -80,7 +80,7 @@ export default async function presupuestosRoutes(app) {
     const cliente = proyecto?.cliente_id
       ? db.prepare('SELECT * FROM clientes WHERE id = ?').get(proyecto.cliente_id)
       : null;
-    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(presupuesto.proyecto_id);
+    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? AND excluido = 0 ORDER BY orden ASC, id ASC').all(presupuesto.proyecto_id);
     const filePath = presupuesto.pdf_path || join(STORAGE_DIR, `${presupuesto.numero}.pdf`);
     await buildPresupuestoPDF({ presupuesto, proyecto, cliente, conceptos, filePath });
     if (!presupuesto.pdf_path) {

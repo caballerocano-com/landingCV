@@ -156,7 +156,7 @@ export default async function contratosRoutes(app) {
 
     const proyecto = proyectoConCliente(contrato.proyecto_id);
     const cliente = proyecto?.cliente_id ? db.prepare('SELECT * FROM clientes WHERE id = ?').get(proyecto.cliente_id) : null;
-    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(contrato.proyecto_id);
+    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? AND excluido = 0 ORDER BY orden ASC, id ASC').all(contrato.proyecto_id);
 
     return {
       estado: contrato.estado,
@@ -194,7 +194,7 @@ export default async function contratosRoutes(app) {
 
     const proyecto = proyectoConCliente(contrato.proyecto_id);
     const cliente = proyecto?.cliente_id ? db.prepare('SELECT * FROM clientes WHERE id = ?').get(proyecto.cliente_id) : null;
-    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(contrato.proyecto_id);
+    const conceptos = db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? AND excluido = 0 ORDER BY orden ASC, id ASC').all(contrato.proyecto_id);
     const fotos = contrato.incluir_fotos
       ? db.prepare(`SELECT * FROM archivos WHERE proyecto_id = ? AND tipo = 'foto' ORDER BY created_at ASC`).all(contrato.proyecto_id)
       : [];

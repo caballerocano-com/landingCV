@@ -92,7 +92,9 @@ function setSummary(key, text) {
 function updateSummaries() {
   if (!proyecto) return;
 
-  const subtotalConceptos = proyecto.conceptos.reduce((sum, c) => sum + (Number(c.cantidad) || 0) * (Number(c.precio_unitario) || 0), 0);
+  const subtotalConceptos = proyecto.conceptos
+    .filter((c) => !c.excluido)
+    .reduce((sum, c) => sum + (Number(c.cantidad) || 0) * (Number(c.precio_unitario) || 0), 0);
   setSummary('conceptos', `${proyecto.conceptos.length} conceptos · Subtotal ${formatMoney(subtotalConceptos)}`);
 
   const totalHoras = proyecto.horas.reduce((sum, h) => sum + (Number(h.horas) || 0), 0);
@@ -382,10 +384,11 @@ function renderConceptos() {
   }
 
   let subtotal = 0;
-  for (const c of proyecto.conceptos) {
-    subtotal += (Number(c.cantidad) || 0) * (Number(c.precio_unitario) || 0);
-    listEl.appendChild(buildConceptoRow(c));
-  }
+  const ordered = proyecto.conceptos;
+  ordered.forEach((c, index) => {
+    if (!c.excluido) subtotal += (Number(c.cantidad) || 0) * (Number(c.precio_unitario) || 0);
+    listEl.appendChild(buildConceptoRow(c, index, ordered));
+  });
 
   const iva = subtotal * 0.21;
   const total = subtotal + iva;
@@ -394,6 +397,18 @@ function renderConceptos() {
   totalsEl.appendChild(totalItem('Subtotal', formatMoney(subtotal)));
   totalsEl.appendChild(totalItem('IVA (21%)', formatMoney(iva)));
   totalsEl.appendChild(totalItem('TOTAL', formatMoney(total), true));
+}
+
+async function moveConcepto(ordered, index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= ordered.length) return;
+  const reordered = ordered.slice();
+  [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+  await apiFetch(`/proyectos/${proyectoId}/conceptos/orden`, {
+    method: 'PATCH',
+    body: JSON.stringify({ order: reordered.map((c) => c.id) }),
+  });
+  await loadProject();
 }
 
 function renderConceptoForm(addContainer) {
@@ -595,13 +610,33 @@ function buildSimpleDeleteConfirm(type, id) {
   });
 }
 
-function buildConceptoRow(c) {
-  const checkbox = el('input', { type: 'checkbox' });
+function buildConceptoRow(c, index, ordered) {
+  const checkbox = el('input', { type: 'checkbox', title: 'Completado' });
   checkbox.checked = !!c.completado;
   checkbox.addEventListener('change', async () => {
     await apiFetch(`/conceptos/${c.id}/completado`, { method: 'PATCH', body: JSON.stringify({ completado: checkbox.checked }) });
     await loadProject();
   });
+
+  const excludeCheckbox = el('input', {
+    type: 'checkbox',
+    title: 'Excluir de los totales y del PDF (sin eliminarlo)',
+  });
+  excludeCheckbox.checked = !!c.excluido;
+  excludeCheckbox.addEventListener('change', async () => {
+    await apiFetch(`/conceptos/${c.id}/excluido`, { method: 'PATCH', body: JSON.stringify({ excluido: excludeCheckbox.checked }) });
+    await loadProject();
+  });
+
+  const moveUpBtn = el('button', { type: 'button', className: 'btn-ghost', title: 'Subir', text: '▲' });
+  moveUpBtn.disabled = index === 0;
+  moveUpBtn.addEventListener('click', () => moveConcepto(ordered, index, -1));
+
+  const moveDownBtn = el('button', { type: 'button', className: 'btn-ghost', title: 'Bajar', text: '▼' });
+  moveDownBtn.disabled = index === ordered.length - 1;
+  moveDownBtn.addEventListener('click', () => moveConcepto(ordered, index, 1));
+
+  const moveButtons = el('div', { className: 'concept-move-buttons' }, [moveUpBtn, moveDownBtn]);
 
   const priceInput = el('input', { type: 'number', step: '0.01', style: 'width:90px;', title: precioLabelText(c.unidad) });
   priceInput.value = c.precio_unitario;
@@ -616,11 +651,21 @@ function buildConceptoRow(c) {
     renderConceptos();
   });
 
+  const nameStyle = [
+    c.completado ? 'text-decoration:line-through;' : '',
+    c.excluido ? 'color:var(--text-muted); font-style:italic;' : '',
+  ].join(' ');
+
   const mainRow = el('div', { className: 'list-row' }, [
+    moveButtons,
     checkbox,
+    excludeCheckbox,
     el('div', { className: 'list-row__main' }, [
-      el('div', { text: c.nombre, style: c.completado ? 'text-decoration:line-through; color:var(--text-muted);' : '' }),
-      el('div', { className: 'list-row__meta', text: formatConceptoLine(c) }),
+      el('div', { text: c.nombre, style: nameStyle }),
+      el('div', {
+        className: 'list-row__meta',
+        text: c.excluido ? `${formatConceptoLine(c)} · excluido (no cuenta ni aparece en el PDF)` : formatConceptoLine(c),
+      }),
     ]),
     priceInput,
     deleteBtn,

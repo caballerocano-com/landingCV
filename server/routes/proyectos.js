@@ -230,4 +230,39 @@ export default async function proyectosRoutes(app) {
     db.prepare('UPDATE conceptos SET completado = ? WHERE id = ?').run(completado ? 1 : 0, req.params.id);
     return db.prepare('SELECT * FROM conceptos WHERE id = ?').get(req.params.id);
   });
+
+  // Marks a concepto to be left out of totals and of every future PDF
+  // (presupuesto/factura/contrato) generated for the proyecto, without
+  // deleting it — e.g. to keep two flooring options on the same proyecto
+  // and toggle which one is included when generating a budget variant.
+  app.patch('/api/conceptos/:id/excluido', async (req, reply) => {
+    const existing = db.prepare('SELECT * FROM conceptos WHERE id = ?').get(req.params.id);
+    if (!existing) return reply.code(404).send({ error: 'No encontrado' });
+
+    const { excluido } = req.body || {};
+    db.prepare('UPDATE conceptos SET excluido = ? WHERE id = ?').run(excluido ? 1 : 0, req.params.id);
+    return db.prepare('SELECT * FROM conceptos WHERE id = ?').get(req.params.id);
+  });
+
+  // Reorders conceptos within a proyecto: body is the full list of concepto
+  // ids in the desired order, and each one's `orden` is set to its index.
+  app.patch('/api/proyectos/:id/conceptos/orden', async (req, reply) => {
+    const { order } = req.body || {};
+    if (!Array.isArray(order) || order.length === 0) {
+      return reply.code(400).send({ error: 'order debe ser un array de ids' });
+    }
+
+    const propios = db.prepare('SELECT id FROM conceptos WHERE proyecto_id = ?').all(req.params.id).map((c) => c.id);
+    const propiosSet = new Set(propios);
+    if (order.length !== propios.length || !order.every((id) => propiosSet.has(id))) {
+      return reply.code(400).send({ error: 'order debe contener exactamente los ids de conceptos del proyecto' });
+    }
+
+    const update = db.prepare('UPDATE conceptos SET orden = ? WHERE id = ?');
+    db.transaction(() => {
+      order.forEach((id, index) => update.run(index, id));
+    })();
+
+    return db.prepare('SELECT * FROM conceptos WHERE proyecto_id = ? ORDER BY orden ASC, id ASC').all(req.params.id);
+  });
 }

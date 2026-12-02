@@ -84,6 +84,13 @@ function migrate() {
     db.exec(`ALTER TABLE facturas ADD COLUMN es_rectificativa INTEGER DEFAULT 0`);
   }
 
+  // excluido lets a concepto be kept on the proyecto (e.g. to compare two
+  // flooring options) while being left out of totals and of every PDF
+  // generated from this point on, without deleting it.
+  if (tableExists('conceptos') && !columnExists('conceptos', 'excluido')) {
+    db.exec(`ALTER TABLE conceptos ADD COLUMN excluido INTEGER DEFAULT 0`);
+  }
+
   // facturas used to default new rows to estado='emitida'; SQLite can't
   // ALTER a column's DEFAULT in place, so the table is rebuilt with an
   // explicit column list on both sides of the copy (never SELECT *) since
