@@ -170,6 +170,13 @@ export default async function proyectosRoutes(app) {
     const { elemento_id, nombre, descripcion, cantidad, precio_unitario, unidad, orden } = req.body || {};
     if (!nombre) return reply.code(400).send({ error: 'nombre es obligatorio' });
 
+    // New conceptos go to the end of the list by default: orden 0 would tie
+    // with whichever existing concepto is currently first (ORDER BY orden
+    // ASC, id ASC breaks the tie by id), making the new one jump to second
+    // place instead of last as soon as the list has ever been reordered.
+    const { maxOrden } = db.prepare('SELECT MAX(orden) AS maxOrden FROM conceptos WHERE proyecto_id = ?').get(req.params.id);
+    const siguienteOrden = (maxOrden ?? -1) + 1;
+
     const result = db.prepare(
       `INSERT INTO conceptos (proyecto_id, elemento_id, nombre, descripcion, cantidad, precio_unitario, unidad, orden)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -181,7 +188,7 @@ export default async function proyectosRoutes(app) {
       cantidad ?? 1,
       precio_unitario ?? 0,
       unidad || 'ud',
-      orden ?? 0
+      orden ?? siguienteOrden
     );
 
     return db.prepare('SELECT * FROM conceptos WHERE id = ?').get(result.lastInsertRowid);

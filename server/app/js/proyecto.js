@@ -384,11 +384,10 @@ function renderConceptos() {
   }
 
   let subtotal = 0;
-  const ordered = proyecto.conceptos;
-  ordered.forEach((c, index) => {
+  for (const c of proyecto.conceptos) {
     if (!c.excluido) subtotal += (Number(c.cantidad) || 0) * (Number(c.precio_unitario) || 0);
-    listEl.appendChild(buildConceptoRow(c, index, ordered));
-  });
+    listEl.appendChild(buildConceptoRow(c));
+  }
 
   const iva = subtotal * 0.21;
   const total = subtotal + iva;
@@ -397,18 +396,55 @@ function renderConceptos() {
   totalsEl.appendChild(totalItem('Subtotal', formatMoney(subtotal)));
   totalsEl.appendChild(totalItem('IVA (21%)', formatMoney(iva)));
   totalsEl.appendChild(totalItem('TOTAL', formatMoney(total), true));
+
+  initConceptosDragAndDrop(listEl);
 }
 
-async function moveConcepto(ordered, index, direction) {
-  const target = index + direction;
-  if (target < 0 || target >= ordered.length) return;
-  const reordered = ordered.slice();
-  [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-  await apiFetch(`/proyectos/${proyectoId}/conceptos/orden`, {
-    method: 'PATCH',
-    body: JSON.stringify({ order: reordered.map((c) => c.id) }),
+// ── Drag & drop reordering (native HTML5 DnD, no library) ────────────
+//
+// Each concepto's outer element (built in buildConceptoRow) carries
+// data-concepto-id and the 'concepto-item' class. Only its drag-handle
+// child is draggable; dragover on the list computes which existing item
+// the dragged one would land before/after from the cursor's Y position
+// and moves it live in the DOM, so drop just has to read off the final
+// order and persist it.
+function getConceptoDragAfterElement(listEl, y) {
+  const items = [...listEl.querySelectorAll('.concepto-item:not(.is-dragging)')];
+  return items.reduce((closest, item) => {
+    const box = item.getBoundingClientRect();
+    const offset = y - box.top - box.height / 2;
+    if (offset < 0 && offset > closest.offset) {
+      return { offset, element: item };
+    }
+    return closest;
+  }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
+}
+
+let conceptosDnDBound = false;
+
+function initConceptosDragAndDrop(listEl) {
+  if (conceptosDnDBound) return;
+  conceptosDnDBound = true;
+
+  listEl.addEventListener('dragover', (e) => {
+    const dragging = listEl.querySelector('.is-dragging');
+    if (!dragging) return;
+    e.preventDefault();
+    const afterElement = getConceptoDragAfterElement(listEl, e.clientY);
+    if (afterElement === dragging) return;
+    if (afterElement == null) listEl.appendChild(dragging);
+    else listEl.insertBefore(dragging, afterElement);
   });
-  await loadProject();
+
+  listEl.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const order = [...listEl.querySelectorAll('.concepto-item')].map((item) => Number(item.dataset.conceptoId));
+    await apiFetch(`/proyectos/${proyectoId}/conceptos/orden`, {
+      method: 'PATCH',
+      body: JSON.stringify({ order }),
+    });
+    await loadProject();
+  });
 }
 
 function renderConceptoForm(addContainer) {
@@ -610,33 +646,63 @@ function buildSimpleDeleteConfirm(type, id) {
   });
 }
 
-function buildConceptoRow(c, index, ordered) {
-  const checkbox = el('input', { type: 'checkbox', title: 'Completado' });
-  checkbox.checked = !!c.completado;
-  checkbox.addEventListener('change', async () => {
-    await apiFetch(`/conceptos/${c.id}/completado`, { method: 'PATCH', body: JSON.stringify({ completado: checkbox.checked }) });
+// A toggle rendered as a single icon button rather than a checkbox, so its
+// current state (and what clicking it does) reads at a glance — including
+// on touch devices, where a checkbox's title tooltip never shows.
+function iconToggleButton({ active, iconOn, iconOff, titleOn, titleOff, activeClass }) {
+  const btn = el('button', {
+    type: 'button',
+    className: `icon-toggle-btn${active ? ` is-active ${activeClass}` : ''}`,
+    title: active ? titleOn : titleOff,
+    'aria-pressed': active ? 'true' : 'false',
+  });
+  btn.appendChild(el('i', { className: `ti ${active ? iconOn : iconOff}` }));
+  return btn;
+}
+
+function buildConceptoRow(c) {
+  const item = el('div', { className: 'concepto-item' });
+  item.dataset.conceptoId = String(c.id);
+
+  const handle = el('span', { className: 'drag-handle', title: 'Arrastrar para reordenar' }, [
+    el('i', { className: 'ti ti-grip-vertical' }),
+  ]);
+  handle.draggable = true;
+  handle.addEventListener('dragstart', (e) => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(c.id));
+    e.dataTransfer.setDragImage(item, 16, 16);
+    // Deferred so the drag image is captured before the item visually fades.
+    setTimeout(() => item.classList.add('is-dragging'), 0);
+  });
+  handle.addEventListener('dragend', () => item.classList.remove('is-dragging'));
+
+  const completadoBtn = iconToggleButton({
+    active: !!c.completado,
+    iconOn: 'ti-square-check',
+    iconOff: 'ti-square',
+    titleOn: 'Completado — clic para desmarcar',
+    titleOff: 'Marcar como completado',
+    activeClass: 'icon-toggle-btn--done',
+  });
+  completadoBtn.addEventListener('click', async () => {
+    await apiFetch(`/conceptos/${c.id}/completado`, { method: 'PATCH', body: JSON.stringify({ completado: !c.completado }) });
     await loadProject();
   });
 
-  const excludeCheckbox = el('input', {
-    type: 'checkbox',
-    title: 'Excluir de los totales y del PDF (sin eliminarlo)',
+  const excluidoBtn = iconToggleButton({
+    active: !c.excluido,
+    iconOn: 'ti-eye',
+    iconOff: 'ti-eye-off',
+    titleOn: 'Incluido en totales y PDF — clic para excluir',
+    titleOff: 'Excluido de totales y PDF — clic para incluir',
+    activeClass: 'icon-toggle-btn--visible',
   });
-  excludeCheckbox.checked = !!c.excluido;
-  excludeCheckbox.addEventListener('change', async () => {
-    await apiFetch(`/conceptos/${c.id}/excluido`, { method: 'PATCH', body: JSON.stringify({ excluido: excludeCheckbox.checked }) });
+  excluidoBtn.classList.toggle('icon-toggle-btn--hidden', !!c.excluido);
+  excluidoBtn.addEventListener('click', async () => {
+    await apiFetch(`/conceptos/${c.id}/excluido`, { method: 'PATCH', body: JSON.stringify({ excluido: !c.excluido }) });
     await loadProject();
   });
-
-  const moveUpBtn = el('button', { type: 'button', className: 'btn-ghost', title: 'Subir', text: '▲' });
-  moveUpBtn.disabled = index === 0;
-  moveUpBtn.addEventListener('click', () => moveConcepto(ordered, index, -1));
-
-  const moveDownBtn = el('button', { type: 'button', className: 'btn-ghost', title: 'Bajar', text: '▼' });
-  moveDownBtn.disabled = index === ordered.length - 1;
-  moveDownBtn.addEventListener('click', () => moveConcepto(ordered, index, 1));
-
-  const moveButtons = el('div', { className: 'concept-move-buttons' }, [moveUpBtn, moveDownBtn]);
 
   const priceInput = el('input', { type: 'number', step: '0.01', style: 'width:90px;', title: precioLabelText(c.unidad) });
   priceInput.value = c.precio_unitario;
@@ -657,9 +723,9 @@ function buildConceptoRow(c, index, ordered) {
   ].join(' ');
 
   const mainRow = el('div', { className: 'list-row' }, [
-    moveButtons,
-    checkbox,
-    excludeCheckbox,
+    handle,
+    completadoBtn,
+    excluidoBtn,
     el('div', { className: 'list-row__main' }, [
       el('div', { text: c.nombre, style: nameStyle }),
       el('div', {
@@ -670,28 +736,20 @@ function buildConceptoRow(c, index, ordered) {
     priceInput,
     deleteBtn,
   ]);
+  item.appendChild(mainRow);
 
   const isConfirmingDelete = confirmingItem && confirmingItem.type === 'concepto' && confirmingItem.id === c.id;
-  const isHora = c.unidad === 'hora';
-
-  if (!isConfirmingDelete && !isHora) {
-    return mainRow;
-  }
-
-  const wrapper = el('div', {});
-  wrapper.appendChild(mainRow);
-
   if (isConfirmingDelete) {
-    wrapper.appendChild(buildSimpleDeleteConfirm('concepto', c.id));
+    item.appendChild(buildSimpleDeleteConfirm('concepto', c.id));
   }
 
-  if (isHora) {
+  if (c.unidad === 'hora') {
     const actionArea = el('div', { className: 'mt-8', style: 'padding-left:26px;' });
     renderUseHoursAction(c, actionArea);
-    wrapper.appendChild(actionArea);
+    item.appendChild(actionArea);
   }
 
-  return wrapper;
+  return item;
 }
 
 function renderUseHoursAction(c, container) {

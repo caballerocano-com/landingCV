@@ -451,20 +451,41 @@ main {
 .list-row__main { flex: 1; min-width: 0; }
 .list-row__meta { color: var(--text-muted); font-size: 12.5px; }
 
-.concept-move-buttons {
+/* Each concepto is its own bordered card, including any sub-action area
+   below it (e.g. "usar horas reales" or the delete confirm) — that keeps
+   those clearly attached to their row instead of reading as a separate
+   item floating between conceptos. */
+.concepto-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px 10px;
+  margin-bottom: 8px;
+  background: var(--bg);
+}
+.concepto-item .list-row { border-bottom: none; }
+.concepto-item.is-dragging { opacity: 0.4; }
+
+.drag-handle {
+  cursor: grab;
+  color: var(--text-dim);
+  font-size: 16px;
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  touch-action: none;
 }
-.concept-move-buttons button {
-  padding: 0 4px;
-  line-height: 1.1;
-  font-size: 10px;
+.drag-handle:active { cursor: grabbing; }
+
+.icon-toggle-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px;
+  color: var(--text-dim);
 }
-.concept-move-buttons button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
+.icon-toggle-btn--done.is-active { color: var(--status-cobrado); }
+.icon-toggle-btn--visible.is-active { color: var(--text-dim); }
+.icon-toggle-btn--hidden { color: var(--status-rechazado); }
 
 .nota-row {
   display: flex;
