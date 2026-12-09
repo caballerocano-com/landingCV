@@ -207,9 +207,12 @@ function renderHeader() {
   container.textContent = '';
   document.querySelector('.topbar__title').textContent = proyecto.nombre;
 
+  const titleWrap = el('div', { style: 'margin-bottom:4px;' });
+  renderTitle(titleWrap);
+
   const top = el('div', { className: 'project-card__top' }, [
     el('div', {}, [
-      el('h1', { text: proyecto.nombre, style: 'font-family:var(--heading); font-size:20px; margin-bottom:4px;' }),
+      titleWrap,
       el('div', { className: 'text-muted' }, [
         proyecto.cliente_id
           ? el('a', { href: '/app/clientes.html', text: proyecto.cliente_nombre, style: 'text-decoration:underline;' })
@@ -247,6 +250,42 @@ function renderHeader() {
   controls.appendChild(editBtn);
 
   container.appendChild(controls);
+}
+
+function renderTitle(wrap) {
+  wrap.textContent = '';
+
+  const h1 = el('h1', {
+    text: proyecto.nombre,
+    style: 'font-family:var(--heading); font-size:20px; cursor:pointer;',
+    title: 'Clic para editar el título',
+  });
+  h1.addEventListener('click', () => {
+    const form = el('form', { style: 'display:flex; gap:8px; align-items:center;' });
+    const input = el('input', { type: 'text', value: proyecto.nombre, style: 'font-family:var(--heading); font-size:20px;' });
+    const saveBtn = el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Guardar' });
+    form.appendChild(input);
+    form.appendChild(saveBtn);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nombre = input.value.trim();
+      if (!nombre) return;
+      proyecto = await apiFetch(`/proyectos/${proyectoId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ nombre }),
+      });
+      renderTitle(wrap);
+      document.querySelector('.topbar__title').textContent = proyecto.nombre;
+    });
+
+    wrap.textContent = '';
+    wrap.appendChild(form);
+    input.focus();
+    input.select();
+  });
+
+  wrap.appendChild(h1);
 }
 
 function toggleEditForm(container) {
