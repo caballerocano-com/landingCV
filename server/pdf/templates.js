@@ -13,6 +13,8 @@ const PAGE_HEIGHT = 841.89; // A4 pt
 const FOOTER_Y = 780;
 
 const ARCHIVOS_DIR = join(dirname(fileURLToPath(import.meta.url)), '../storage/proyectos');
+// Kept outside server/storage (served publicly under /storage/) so the signature image is never reachable by URL.
+const FIRMA_PATH = join(dirname(fileURLToPath(import.meta.url)), '../assets/firma/firma.png');
 
 function drawHeader(doc, { tipoDocumento, numero, fecha }) {
   const startY = PAGE_MARGIN;
@@ -270,11 +272,18 @@ export async function buildReciboPDF({ recibo, ingreso, cliente, filePath }) {
   doc.moveDown(3);
 
   doc.font(FONTS.regular).fontSize(9.5).fillColor(COLORS.text).text('Recibido conforme:');
-  doc.moveDown(2);
-  doc.moveTo(PAGE_MARGIN, doc.y).lineTo(PAGE_MARGIN + 200, doc.y)
+  doc.moveDown(0.5);
+
+  const signatureLineY = doc.y + 70;
+  if (existsSync(FIRMA_PATH)) {
+    doc.image(FIRMA_PATH, PAGE_MARGIN, doc.y, { fit: [170, 65] });
+  }
+  doc.moveTo(PAGE_MARGIN, signatureLineY).lineTo(PAGE_MARGIN + 200, signatureLineY)
     .strokeColor(COLORS.border).lineWidth(1).stroke();
   doc.font(FONTS.regular).fontSize(8).fillColor(COLORS.textMuted)
-    .text('Firma', PAGE_MARGIN, doc.y + 4);
+    .text('Firma', PAGE_MARGIN, signatureLineY + 4);
+  doc.font(FONTS.bold).fontSize(9).fillColor(COLORS.text)
+    .text('Antonio Manuel Caballero Cano', PAGE_MARGIN, signatureLineY + 16);
 
   return finalize(doc, filePath);
 }
