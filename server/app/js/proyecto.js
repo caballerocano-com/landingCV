@@ -419,6 +419,13 @@ function precioLabelText(unidad) {
   return unidad === 'hora' ? 'Precio por hora (€)' : 'Precio (€)';
 }
 
+// Standard rounding to 2 decimals (looks at the 3rd decimal: >=5 rounds the
+// 2nd decimal up, <5 rounds it down) — avoids floating-point artifacts like
+// Math.round(1.005*100)/100 landing on 1.00 instead of 1.01.
+function round2(n) {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
 function renderConceptos() {
   const addContainer = document.getElementById('conceptos-add');
   addContainer.textContent = '';
@@ -612,11 +619,36 @@ function renderConceptoForm(addContainer) {
 
   const precioFieldWrap = el('div', { className: 'field' }, [priceLabel, precioInput, priceError]);
 
+  // Helper, not a stored field: lets you type the total you want to charge
+  // the client WITH IVA included for this line (e.g. "me han ingresado
+  // 2000€ por el total") and it back-calculates the sin-IVA precio_unitario
+  // from cantidad + el IVA del proyecto, instead of you doing that division
+  // by hand. Leaving it empty changes nothing — precioInput still works as
+  // a normal manual field.
+  const totalConIvaInput = el('input', { type: 'number', step: '0.01', placeholder: 'Ej. 2000' });
+  const totalConIvaWrap = el('div', { className: 'field' }, [
+    el('label', { text: `Total con IVA deseado (${proyecto.iva_porcentaje ?? 21}%)` }),
+    totalConIvaInput,
+  ]);
+
+  function recomputePrecioDesdeTotalConIva() {
+    const totalConIva = parseFloat(totalConIvaInput.value);
+    const cantidad = parseFloat(cantidadInput.value);
+    if (!totalConIva || !cantidad) return;
+    const ivaPorcentaje = proyecto.iva_porcentaje ?? 21;
+    const precioSinIva = totalConIva / cantidad / (1 + ivaPorcentaje / 100);
+    precioInput.value = round2(precioSinIva);
+  }
+
+  totalConIvaInput.addEventListener('input', recomputePrecioDesdeTotalConIva);
+  cantidadInput.addEventListener('input', recomputePrecioDesdeTotalConIva);
+
   const row1 = el('div', { className: 'form-row' }, [searchWrap]);
   const row2 = el('div', { className: 'form-row' }, [
     fieldWrap('Cant.', cantidadInput),
     fieldWrap('Ud.', unidadSelect),
     precioFieldWrap,
+    totalConIvaWrap,
   ]);
 
   form.appendChild(row1);
