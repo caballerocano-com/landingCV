@@ -17,13 +17,15 @@ const PREFIX_BY_TYPE = {
   recibo: 'REC',
   encargo: 'ENC',
   rectificativa: 'RECT',
+  declaracion: 'DECL',
 };
 
 // 'factura' and 'rectificativa' use a per-(tipo, anio) correlative counter
-// that resets every calendar year (see the `series` table). Other document
-// types still use the older single running counter in `config` until they
-// get migrated too.
-const SERIES_TIPOS = new Set(['factura', 'rectificativa']);
+// that resets every calendar year (see the `series` table). 'declaracion'
+// uses the same table (it has no `config` counter column of its own). Other
+// document types still use the older single running counter in `config`
+// until they get migrated too.
+const SERIES_TIPOS = new Set(['factura', 'rectificativa', 'declaracion']);
 
 function formatNumero(prefix, year, secuencia) {
   const padded = String(secuencia).padStart(3, '0');

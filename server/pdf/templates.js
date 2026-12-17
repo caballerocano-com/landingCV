@@ -147,12 +147,24 @@ function drawTotals(doc, subtotal, ivaPorcentaje = 21) {
   return { iva, total };
 }
 
-function drawPaymentBlock(doc) {
-  doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Formas de pago');
+// With no metodoPago selected, lists every option generically (used by
+// presupuestos/encargos, which haven't been paid yet). Once a factura has an
+// actual metodo_pago, only that one is shown — it's a statement of how the
+// invoice was/will be settled, not a menu of options.
+function drawPaymentBlock(doc, metodoPago) {
+  doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Forma de pago');
   doc.font(FONTS.regular).fontSize(9).fillColor(COLORS.textMuted);
-  doc.text(`Transferencia bancaria: ${OWNER.cuenta_bancaria}`);
-  doc.text(`Bizum: ${OWNER.bizum}`);
-  doc.text('Metálico');
+  if (metodoPago === 'Transferencia bancaria') {
+    doc.text(`Transferencia bancaria: ${OWNER.cuenta_bancaria}`);
+  } else if (metodoPago === 'Bizum') {
+    doc.text(`Bizum: ${OWNER.bizum}`);
+  } else if (metodoPago === 'Efectivo') {
+    doc.text('Efectivo');
+  } else {
+    doc.text(`Transferencia bancaria: ${OWNER.cuenta_bancaria}`);
+    doc.text(`Bizum: ${OWNER.bizum}`);
+    doc.text('Metálico');
+  }
   doc.moveDown(1);
 }
 
@@ -227,7 +239,7 @@ export async function buildFacturaPDF({ factura, proyecto, cliente, conceptos, f
   const subtotal = drawConceptsTable(doc, conceptos);
   drawTotals(doc, subtotal, factura.iva_porcentaje ?? 21);
 
-  drawPaymentBlock(doc);
+  drawPaymentBlock(doc, factura.metodo_pago);
 
   if (factura.notas) {
     doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Notas');
@@ -443,6 +455,98 @@ export async function buildContratoPDF({
   if (fotos && fotos.length > 0) {
     drawFotosAnexo(doc, fotos);
   }
+
+  return finalize(doc, filePath);
+}
+
+export async function buildDeclaracionPDF({
+  declaracion, proyecto, cliente, firmaPngBuffer, hash, filePath,
+}) {
+  const doc = new PDFDocument({ size: 'A4', margin: PAGE_MARGIN, bufferPages: true });
+
+  let pageCount = 1;
+  doc.on('pageAdded', () => { pageCount++; });
+
+  const numero = declaracion.numero || `DECL-${declaracion.id}`;
+  drawHeader(doc, { tipoDocumento: 'DECLARACIÓN RESPONSABLE', numero, fecha: declaracion.created_at });
+
+  doc.font(FONTS.bold).fontSize(13).fillColor(COLORS.text)
+    .text('DECLARACIÓN RESPONSABLE', { align: 'center' });
+  doc.font(FONTS.regular).fontSize(9.5).fillColor(COLORS.textMuted)
+    .text('Aplicación del tipo reducido de IVA del 10 % en obras de renovación y reparación de viviendas', { align: 'center' });
+  doc.moveDown(1.2);
+
+  const clienteNombre = cliente?.nombre || '';
+  const clienteNif = cliente?.nif || '';
+  const domicilioObra = proyecto?.direccion_obra || '';
+
+  doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Datos del cliente');
+  doc.font(FONTS.regular).fontSize(9).fillColor(COLORS.textMid);
+  doc.text(`Nombre y apellidos: ${clienteNombre}`);
+  doc.text(`DNI/NIF: ${clienteNif}`);
+  doc.text(`Domicilio de la vivienda donde se realizan las obras: ${domicilioObra}`);
+  doc.moveDown(1);
+
+  doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Datos de la obra');
+  doc.font(FONTS.regular).fontSize(9).fillColor(COLORS.textMid);
+  doc.text('Descripción de los trabajos realizados:');
+  doc.text(declaracion.descripcion_trabajos || '—');
+  doc.text(`Factura n.º: ${declaracion.factura_numero || '—'}    Fecha: ${formatDateEs(declaracion.created_at)}`);
+  doc.moveDown(1);
+
+  doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Declaración');
+  doc.font(FONTS.regular).fontSize(9).fillColor(COLORS.textMid);
+  doc.text(
+    `D./D.ª ${clienteNombre}, en calidad de destinatario/a de las obras indicadas, declara bajo su responsabilidad que:`
+  );
+  doc.moveDown(0.5);
+  const puntos = [
+    'La vivienda objeto de las obras está destinada a uso particular y no se utiliza para el desarrollo de actividades empresariales o profesionales.',
+    'La vivienda tiene un uso residencial y no está destinada a su cesión mediante arrendamiento a terceros.',
+    'La construcción o última rehabilitación integral de la vivienda finalizó hace más de dos años respecto a la fecha de inicio de las obras.',
+    'Las obras realizadas tienen la consideración de obras de renovación o reparación de vivienda particular.',
+  ];
+  puntos.forEach((texto, i) => {
+    doc.text(`${i + 1}. ${texto}`);
+    doc.moveDown(0.3);
+  });
+  doc.moveDown(0.5);
+  doc.text(
+    'Y para que así conste, a los efectos de justificar la aplicación del tipo reducido del 10 % de IVA previsto en el artículo 91.Uno.2.10.º de la Ley 37/1992, del Impuesto sobre el Valor Añadido, firma la presente declaración.'
+  );
+  doc.moveDown(1.2);
+
+  // The signature block (label + image + hash) must stay together — same
+  // reasoning as buildContratoPDF.
+  const SIGNATURE_BLOCK_HEIGHT = 9.5 + 8.5 + 100 + 20 + 30;
+  if (doc.y + SIGNATURE_BLOCK_HEIGHT > PAGE_HEIGHT - PAGE_MARGIN) {
+    doc.addPage();
+  }
+
+  doc.font(FONTS.bold).fontSize(9.5).fillColor(COLORS.text).text('Firma del cliente');
+  doc.font(FONTS.regular).fontSize(8.5).fillColor(COLORS.textMuted)
+    .text(`Firmado digitalmente el ${formatDateEs(declaracion.firmado_at)} desde IP ${declaracion.firmado_ip}`);
+  doc.moveDown(0.5);
+
+  if (firmaPngBuffer) {
+    try {
+      doc.image(firmaPngBuffer, PAGE_MARGIN, doc.y, { fit: [220, 100] });
+      doc.y += 110;
+    } catch {
+      // ignore malformed signature image
+    }
+  }
+
+  doc.font(FONTS.regular).fontSize(9).fillColor(COLORS.textMid)
+    .text(`Nombre y DNI: ${clienteNombre}${clienteNif ? ' — ' + clienteNif : ''}`, PAGE_MARGIN, doc.y);
+
+  if (hash) {
+    doc.moveDown(0.5);
+    doc.font(FONTS.regular).fontSize(8).fillColor(COLORS.textMuted)
+      .text(`Verificación: ${hash}`, PAGE_MARGIN, doc.y, { width: PAGE_WIDTH - 2 * PAGE_MARGIN });
+  }
+
+  stampPageNumbers(doc, pageCount);
 
   return finalize(doc, filePath);
 }

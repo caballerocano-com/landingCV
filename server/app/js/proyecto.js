@@ -26,7 +26,7 @@ let conceptosFormVisible = false;
 
 // Keys used both as localStorage suffixes and as the accordion sections'
 // data-section attribute — must match proyecto.html's data-section values.
-const SECTION_KEYS = ['conceptos', 'horas', 'presupuestos', 'facturas', 'encargos', 'ingresos', 'gastos', 'notas', 'archivos'];
+const SECTION_KEYS = ['conceptos', 'horas', 'presupuestos', 'facturas', 'encargos', 'declaraciones', 'ingresos', 'gastos', 'notas', 'archivos'];
 const ACCORDION_STORAGE_PREFIX = 'proyecto-accordion:';
 
 // Reassigned on every renderConceptos() call to point at whichever catalog
@@ -103,6 +103,7 @@ function updateSummaries() {
   setSummary('presupuestos', proyecto.presupuestos.length > 0 ? `${proyecto.presupuestos.length} presupuestos` : 'Sin presupuestos');
   setSummary('facturas', proyecto.facturas.length > 0 ? `${proyecto.facturas.length} facturas` : 'Sin facturas');
   setSummary('encargos', proyecto.contratos.length > 0 ? `${proyecto.contratos.length} encargos` : 'Sin encargos');
+  setSummary('declaraciones', proyecto.declaraciones.length > 0 ? `${proyecto.declaraciones.length} declaraciones` : 'Sin declaraciones');
 
   const totalIngresos = proyecto.ingresos.reduce((sum, i) => sum + (Number(i.importe) || 0), 0);
   setSummary('ingresos', `${proyecto.ingresos.length} ingresos · Total ${formatMoney(totalIngresos)}`);
@@ -141,6 +142,7 @@ async function init() {
   document.getElementById('toggle-anulados-pres').addEventListener('change', renderPresupuestos);
   document.getElementById('toggle-anulados-fact').addEventListener('change', renderFacturas);
   document.getElementById('toggle-anulados-enc').addEventListener('change', renderContratos);
+  document.getElementById('toggle-anulados-decl').addEventListener('change', renderDeclaraciones);
   document.getElementById('toggle-anulados-recibos').addEventListener('change', renderIngresos);
 
   document.getElementById('btn-toggle-danger').addEventListener('click', () => {
@@ -193,6 +195,7 @@ async function loadProject() {
   renderPresupuestos();
   renderFacturas();
   renderContratos();
+  renderDeclaraciones();
   renderIngresos();
   renderGastos();
   await loadNotas();
@@ -899,6 +902,7 @@ const API_PATH_BY_DOC_TYPE = {
   presupuesto: '/presupuestos',
   factura: '/facturas',
   encargo: '/contratos',
+  declaracion: '/declaraciones',
   recibo: '/recibos',
 };
 
@@ -906,6 +910,7 @@ function rerenderDocSection(type) {
   if (type === 'presupuesto') renderPresupuestos();
   else if (type === 'factura') renderFacturas();
   else if (type === 'encargo') renderContratos();
+  else if (type === 'declaracion') renderDeclaraciones();
   else if (type === 'recibo') renderIngresos();
 }
 
@@ -1149,6 +1154,24 @@ function renderPresupuestos() {
 
 // ── Facturas (+ rectificativas) ──────────────────────────────────────
 
+const IVA_OPTIONS_FACTURA = [21, 10];
+const METODOS_PAGO_FACTURA = ['Efectivo', 'Bizum', 'Transferencia bancaria'];
+
+function buildMetodoPagoSelect(value) {
+  const select = el('select', {}, [
+    el('option', { value: '', text: 'Sin especificar' }),
+    ...METODOS_PAGO_FACTURA.map((m) => el('option', { value: m, text: m })),
+  ]);
+  select.value = METODOS_PAGO_FACTURA.includes(value) ? value : '';
+  return select;
+}
+
+function buildIvaSelect(value) {
+  const select = el('select', {}, IVA_OPTIONS_FACTURA.map((pct) => el('option', { value: String(pct), text: `${pct}%` })));
+  select.value = IVA_OPTIONS_FACTURA.includes(Number(value)) ? String(Number(value)) : '21';
+  return select;
+}
+
 function buildFacturaEditForm(f) {
   const form = el('form', { className: 'mt-8' });
   const isAnulada = f.estado === 'anulada';
@@ -1169,6 +1192,8 @@ function buildFacturaEditForm(f) {
   let estadoSelect = null;
   let vencInput = null;
   let notasArea = null;
+  let ivaSelect = null;
+  let metodoPagoSelect = null;
 
   if (isAnulada) {
     form.appendChild(el('p', { className: 'text-muted', text: 'Factura anulada: solo puedes editar su número (por ejemplo para liberarlo y reutilizarlo), si nunca se presentó a Hacienda.' }));
@@ -1187,12 +1212,21 @@ function buildFacturaEditForm(f) {
     vencInput.value = f.fecha_vencimiento || '';
     vencField.appendChild(vencInput);
 
+    const ivaField = el('div', { className: 'field' }, [el('label', { text: 'IVA' })]);
+    ivaSelect = buildIvaSelect(f.iva_porcentaje);
+    ivaField.appendChild(ivaSelect);
+
+    const metodoPagoField = el('div', { className: 'field' }, [el('label', { text: 'Método de pago' })]);
+    metodoPagoSelect = buildMetodoPagoSelect(f.metodo_pago);
+    metodoPagoField.appendChild(metodoPagoSelect);
+
     const notasField = el('div', { className: 'field' }, [el('label', { text: 'Notas' })]);
     notasArea = el('textarea');
     notasArea.value = f.notas || '';
     notasField.appendChild(notasArea);
 
     form.appendChild(el('div', { className: 'grid grid-2' }, [estadoField, numeroField]));
+    form.appendChild(el('div', { className: 'grid grid-2' }, [ivaField, metodoPagoField]));
     form.appendChild(vencField);
     form.appendChild(notasField);
   }
@@ -1216,6 +1250,8 @@ function buildFacturaEditForm(f) {
           numero: numeroInput.value.trim() || null,
           fecha_vencimiento: vencInput.value || null,
           notas: notasArea.value,
+          iva_porcentaje: Number(ivaSelect.value),
+          metodo_pago: metodoPagoSelect.value || null,
         };
     try {
       await apiFetch(`/facturas/${f.id}`, { method: 'PUT', body: JSON.stringify(body) });
@@ -1342,10 +1378,21 @@ function renderFacturas() {
   const formWrap = document.getElementById('facturas-form-wrap');
   formWrap.textContent = '';
   const form = el('form', { className: 'inline-form' });
+  const nuevaIvaSelect = buildIvaSelect(21);
+  const nuevaMetodoPagoSelect = buildMetodoPagoSelect('');
+  form.appendChild(fieldWrap('IVA', nuevaIvaSelect));
+  form.appendChild(fieldWrap('Método de pago', nuevaMetodoPagoSelect));
   form.appendChild(el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Nueva factura' }));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await apiFetch('/facturas', { method: 'POST', body: JSON.stringify({ proyecto_id: proyectoId }) });
+    await apiFetch('/facturas', {
+      method: 'POST',
+      body: JSON.stringify({
+        proyecto_id: proyectoId,
+        iva_porcentaje: Number(nuevaIvaSelect.value),
+        metodo_pago: nuevaMetodoPagoSelect.value || null,
+      }),
+    });
     await loadProject();
   });
   formWrap.appendChild(form);
@@ -1504,6 +1551,175 @@ function renderContratos() {
   });
   formWrap.appendChild(form);
   updateAnexoCheckVisibility(archivosCache);
+}
+
+// ── Declaraciones IVA (10%) ───────────────────────────────────────────
+// Same system as Encargos: created as borrador, sent as a public signing
+// link, signed with a drawn signature, and the signed PDF (with hash) is
+// generated and stored on the platform.
+
+function buildDeclaracionEditForm(d) {
+  const form = el('form', { className: 'mt-8' });
+
+  const facturasDelProyecto = proyecto.facturas.filter((f) => f.numero);
+  let facturaSelect = null;
+  if (facturasDelProyecto.length > 0) {
+    facturaSelect = el('select', {}, [
+      el('option', { value: '', text: 'Rellenar desde una factura…' }),
+      ...facturasDelProyecto.map((f) => el('option', { value: f.numero, text: f.numero })),
+    ]);
+  }
+
+  const facturaField = labeledInput('Factura n.º', 'text', d.factura_numero);
+  const facturaInput = facturaField.querySelector('input');
+  if (facturaSelect) {
+    facturaSelect.addEventListener('change', () => {
+      if (facturaSelect.value) facturaInput.value = facturaSelect.value;
+    });
+  }
+
+  const descripcionField = el('div', { className: 'field' }, [el('label', { text: 'Descripción de los trabajos realizados' })]);
+  const descripcionArea = el('textarea');
+  descripcionArea.value = d.descripcion_trabajos || '';
+  descripcionField.appendChild(descripcionArea);
+
+  if (facturaSelect) form.appendChild(fieldWrap('', facturaSelect));
+  form.appendChild(facturaField);
+  form.appendChild(descripcionField);
+
+  const actions = el('div', { style: 'display:flex; gap:10px;' });
+  const saveBtn = el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Guardar' });
+  const cancelBtn = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Cancelar' });
+  cancelBtn.addEventListener('click', () => { editingDoc = null; renderDeclaraciones(); });
+  actions.appendChild(saveBtn);
+  actions.appendChild(cancelBtn);
+  form.appendChild(actions);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await apiFetch(`/declaraciones/${d.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        factura_numero: facturaInput.value,
+        descripcion_trabajos: descripcionArea.value,
+      }),
+    });
+    editingDoc = null;
+    await loadProject();
+  });
+
+  return form;
+}
+
+function buildDeclaracionRow(d) {
+  const isAnulado = d.estado === 'anulado';
+  const isBorrador = d.estado === 'borrador';
+  const isConfirming = confirmingDoc && confirmingDoc.type === 'declaracion' && confirmingDoc.id === d.id;
+
+  const mainRow = el('div', { className: 'doc-row__main' }, [
+    el('div', { className: 'list-row__main' }, [
+      el('div', { className: 'doc-numero', text: `Declaración ${d.numero || '#' + d.id}` }),
+      el('div', { className: 'list-row__meta', text: formatDateEs(d.created_at) }),
+    ]),
+    badge(d.estado),
+  ]);
+
+  if (d.estado === 'firmado') {
+    const pdfBtn = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'PDF' });
+    pdfBtn.addEventListener('click', () => downloadPDF(`/api/declaraciones/${d.id}/pdf`, `${d.numero || 'DECL-' + d.id}.pdf`));
+    mainRow.appendChild(pdfBtn);
+  } else if (!isAnulado) {
+    const copyBtn = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Copiar enlace' });
+    copyBtn.addEventListener('click', async () => {
+      const url = `${window.location.origin}/firmar-declaracion/${d.token}`;
+      navigator.clipboard.writeText(url).catch(() => {});
+      copyBtn.textContent = 'Copiado';
+      setTimeout(() => { copyBtn.textContent = 'Copiar enlace'; }, 1500);
+      if (d.estado === 'borrador') {
+        await apiFetch(`/declaraciones/${d.id}/enviar`, { method: 'PATCH' });
+        await loadProject();
+      }
+    });
+    mainRow.appendChild(copyBtn);
+  }
+
+  const row = el('div', { className: 'doc-row' + (isAnulado ? ' doc-anulado' : '') }, [mainRow]);
+
+  if (isConfirming) {
+    row.appendChild(buildDocConfirmRow('declaracion', d.id, confirmingDoc.action));
+  } else if (!isAnulado && d.estado !== 'firmado') {
+    row.appendChild(docActionButtons({
+      type: 'declaracion',
+      id: d.id,
+      deletable: isBorrador,
+      anulable: d.estado === 'enviado',
+      onEdit: isBorrador ? () => {
+        editingDoc = editingDoc && editingDoc.type === 'declaracion' && editingDoc.id === d.id ? null : { type: 'declaracion', id: d.id };
+        renderDeclaraciones();
+      } : null,
+    }));
+  }
+
+  if (editingDoc && editingDoc.type === 'declaracion' && editingDoc.id === d.id) {
+    row.appendChild(buildDeclaracionEditForm(d));
+  }
+
+  return row;
+}
+
+function renderDeclaraciones() {
+  const listEl = document.getElementById('declaraciones-list');
+  listEl.textContent = '';
+
+  const showAnulados = document.getElementById('toggle-anulados-decl').checked;
+  const items = proyecto.declaraciones.filter((d) => showAnulados || d.estado !== 'anulado');
+
+  if (items.length === 0) {
+    listEl.appendChild(el('p', { className: 'text-muted', text: 'Sin declaraciones generadas.' }));
+  }
+  for (const d of items) {
+    listEl.appendChild(buildDeclaracionRow(d));
+  }
+
+  const formWrap = document.getElementById('declaraciones-form-wrap');
+  formWrap.textContent = '';
+  const form = el('form', { className: 'inline-form', style: 'flex-direction:column; align-items:stretch;' });
+
+  const facturasDelProyecto = proyecto.facturas.filter((f) => f.numero);
+  let facturaSelect = null;
+  if (facturasDelProyecto.length > 0) {
+    facturaSelect = el('select', {}, [
+      el('option', { value: '', text: 'Rellenar desde una factura…' }),
+      ...facturasDelProyecto.map((f) => el('option', { value: f.numero, text: f.numero })),
+    ]);
+  }
+  const facturaInput = el('input', { type: 'text', placeholder: 'Ej. 2026-003' });
+  if (facturaSelect) {
+    facturaSelect.addEventListener('change', () => {
+      if (facturaSelect.value) facturaInput.value = facturaSelect.value;
+    });
+    form.appendChild(fieldWrap('', facturaSelect));
+  }
+  form.appendChild(fieldWrap('Factura n.º', facturaInput));
+
+  const descripcionArea = el('textarea', { placeholder: 'Descripción de los trabajos (vacío = se rellena con los conceptos del proyecto)' });
+  form.appendChild(fieldWrap('Descripción de los trabajos', descripcionArea));
+
+  form.appendChild(el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Nueva declaración', style: 'align-self:flex-start;' }));
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await apiFetch('/declaraciones', {
+      method: 'POST',
+      body: JSON.stringify({
+        proyecto_id: proyectoId,
+        factura_numero: facturaInput.value,
+        descripcion_trabajos: descripcionArea.value,
+      }),
+    });
+    await loadProject();
+  });
+  formWrap.appendChild(form);
 }
 
 // ── 6. INGRESOS (+ recibos) ──────────────────────────────────────────

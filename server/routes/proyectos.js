@@ -22,6 +22,7 @@ const deleteProyectoCascade = db.transaction((id) => {
   db.prepare('DELETE FROM conceptos WHERE proyecto_id = ?').run(id);
   db.prepare('DELETE FROM facturas WHERE proyecto_id = ?').run(id);
   db.prepare('DELETE FROM contratos WHERE proyecto_id = ?').run(id);
+  db.prepare('DELETE FROM declaraciones WHERE proyecto_id = ?').run(id);
   db.prepare('DELETE FROM presupuestos WHERE proyecto_id = ?').run(id);
   db.prepare('DELETE FROM proyectos WHERE id = ?').run(id);
 });
@@ -81,6 +82,7 @@ export default async function proyectosRoutes(app) {
       .map((p) => ({ ...p, foto_ids: fotoIdsStmt.all(p.id).map((r) => r.archivo_id) }));
     const facturas = db.prepare('SELECT * FROM facturas WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id);
     const contratos = db.prepare('SELECT * FROM contratos WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id);
+    const declaraciones = db.prepare('SELECT * FROM declaraciones WHERE proyecto_id = ? ORDER BY created_at DESC').all(req.params.id);
     const ingresos = db.prepare(
       `SELECT i.*, r.id AS recibo_id, r.numero AS recibo_numero, r.estado AS recibo_estado
        FROM ingresos i
@@ -96,6 +98,7 @@ export default async function proyectosRoutes(app) {
       presupuestos,
       facturas,
       contratos,
+      declaraciones,
       ingresos,
       gastos,
       counts: {
@@ -104,6 +107,7 @@ export default async function proyectosRoutes(app) {
         presupuestos: presupuestos.length,
         facturas: facturas.length,
         contratos: contratos.length,
+        declaraciones: declaraciones.length,
         ingresos: ingresos.length,
       },
     };

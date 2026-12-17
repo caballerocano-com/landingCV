@@ -190,14 +190,40 @@ function buildDetail(f) {
   numeroInput.disabled = !editable;
   numeroField.appendChild(numeroInput);
 
+  // IVA and método de pago only actually move server-side while still
+  // borrador (see PUT /api/facturas/:id); an anulada factura keeps them
+  // frozen, so the controls are disabled instead of shown-but-ignored.
+  const ivaField = el('div', { className: 'field' }, [el('label', { text: 'IVA' })]);
+  const ivaSelect = el('select', {}, [21, 10].map((pct) => el('option', { value: String(pct), text: `${pct}%` })));
+  ivaSelect.value = [21, 10].includes(Number(f.iva_porcentaje)) ? String(Number(f.iva_porcentaje)) : '21';
+  ivaSelect.disabled = !isBorrador;
+  ivaField.appendChild(ivaSelect);
+
+  const metodoPagoField = el('div', { className: 'field' }, [el('label', { text: 'Método de pago' })]);
+  const METODOS_PAGO_FACTURA = ['Efectivo', 'Bizum', 'Transferencia bancaria'];
+  const metodoPagoSelect = el('select', {}, [
+    el('option', { value: '', text: 'Sin especificar' }),
+    ...METODOS_PAGO_FACTURA.map((m) => el('option', { value: m, text: m })),
+  ]);
+  metodoPagoSelect.value = METODOS_PAGO_FACTURA.includes(f.metodo_pago) ? f.metodo_pago : '';
+  metodoPagoSelect.disabled = !isBorrador;
+  metodoPagoField.appendChild(metodoPagoSelect);
+
   const actions = el('div', { style: 'display:flex; gap:10px; margin: 10px 0; flex-wrap:wrap;' });
 
   if (editable) {
-    const saveBtn = el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Guardar número' });
+    const saveBtn = el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Guardar' });
     saveBtn.addEventListener('click', async () => {
       errorText.hidden = true;
       try {
-        await apiFetch(`/facturas/${f.id}`, { method: 'PUT', body: JSON.stringify({ numero: numeroInput.value.trim() || null }) });
+        await apiFetch(`/facturas/${f.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            numero: numeroInput.value.trim() || null,
+            iva_porcentaje: Number(ivaSelect.value),
+            metodo_pago: metodoPagoSelect.value || null,
+          }),
+        });
         await load();
       } catch (err) {
         errorText.textContent = err.data?.error || err.message;
@@ -247,8 +273,9 @@ function buildDetail(f) {
     actions.appendChild(deleteBtn);
   }
 
-  const wrapTop = el('div', { className: 'grid grid-2' }, [numeroField]);
+  const wrapTop = el('div', { className: 'grid grid-2' }, [numeroField, ivaField]);
   wrap.appendChild(wrapTop);
+  wrap.appendChild(el('div', { className: 'grid grid-2' }, [metodoPagoField]));
   wrap.appendChild(actions);
   wrap.appendChild(errorText);
 

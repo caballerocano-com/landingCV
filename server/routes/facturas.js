@@ -56,7 +56,7 @@ export default async function facturasRoutes(app) {
 
   app.post('/api/facturas', async (req, reply) => {
     const {
-      proyecto_id, presupuesto_id, iva_porcentaje, fecha_vencimiento, notas,
+      proyecto_id, presupuesto_id, iva_porcentaje, metodo_pago, fecha_vencimiento, notas,
       es_rectificativa, factura_original_id,
     } = req.body || {};
     if (!proyecto_id) return reply.code(400).send({ error: 'proyecto_id es obligatorio' });
@@ -80,12 +80,13 @@ export default async function facturasRoutes(app) {
     // yet, so it must not consume a slot in the factura/rectificativa series.
     // The number is only generated when this is emitida (see PUT below).
     const result = db.prepare(
-      `INSERT INTO facturas (proyecto_id, presupuesto_id, numero, iva_porcentaje, fecha_vencimiento, notas, es_rectificativa, factura_original_id)
-       VALUES (?, ?, NULL, ?, ?, ?, ?, ?)`
+      `INSERT INTO facturas (proyecto_id, presupuesto_id, numero, iva_porcentaje, metodo_pago, fecha_vencimiento, notas, es_rectificativa, factura_original_id)
+       VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)`
     ).run(
       proyecto_id,
       presupuesto_id || null,
       iva_porcentaje ?? 21,
+      metodo_pago || null,
       fecha_vencimiento || null,
       notas || null,
       es_rectificativa ? 1 : 0,
@@ -125,7 +126,7 @@ export default async function facturasRoutes(app) {
       return reply.code(403).send({ error: 'No se puede editar un documento ya emitido' });
     }
 
-    const { estado, fecha_vencimiento, notas, numero } = req.body || {};
+    const { estado, fecha_vencimiento, notas, numero, iva_porcentaje, metodo_pago } = req.body || {};
 
     let nuevoNumero = existing.numero;
 
@@ -141,16 +142,21 @@ export default async function facturasRoutes(app) {
       if (limpio) registrarNumeroManual(existing.es_rectificativa ? 'rectificativa' : 'factura', limpio);
     }
 
-    // estado/fecha_vencimiento/notas only move while still borrador; an
-    // anulada factura keeps those frozen no matter what the request sends.
+    // estado/fecha_vencimiento/notas/iva_porcentaje/metodo_pago only move
+    // while still borrador; an anulada factura keeps those frozen no matter
+    // what the request sends.
     let nuevoEstado = existing.estado;
     let nuevaFechaVencimiento = existing.fecha_vencimiento;
     let nuevasNotas = existing.notas;
+    let nuevoIva = existing.iva_porcentaje;
+    let nuevoMetodoPago = existing.metodo_pago;
 
     if (isBorrador) {
       nuevoEstado = estado ?? existing.estado;
       nuevaFechaVencimiento = fecha_vencimiento ?? existing.fecha_vencimiento;
       nuevasNotas = notas ?? existing.notas;
+      nuevoIva = iva_porcentaje ?? existing.iva_porcentaje;
+      nuevoMetodoPago = metodo_pago !== undefined ? (metodo_pago || null) : existing.metodo_pago;
 
       // Passing from borrador to emitida is what actually consumes a real
       // fiscal numero: a factura that only lived as a discarded test draft
@@ -161,12 +167,14 @@ export default async function facturasRoutes(app) {
     }
 
     db.prepare(
-      `UPDATE facturas SET estado = ?, fecha_vencimiento = ?, notas = ?, numero = ? WHERE id = ?`
+      `UPDATE facturas SET estado = ?, fecha_vencimiento = ?, notas = ?, numero = ?, iva_porcentaje = ?, metodo_pago = ? WHERE id = ?`
     ).run(
       nuevoEstado,
       nuevaFechaVencimiento,
       nuevasNotas,
       nuevoNumero,
+      nuevoIva,
+      nuevoMetodoPago,
       req.params.id
     );
 

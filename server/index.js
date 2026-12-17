@@ -13,6 +13,7 @@ import elementosRoutes from './routes/elementos.js';
 import presupuestosRoutes from './routes/presupuestos.js';
 import facturasRoutes from './routes/facturas.js';
 import contratosRoutes from './routes/contratos.js';
+import declaracionesRoutes from './routes/declaraciones.js';
 import ingresosRoutes from './routes/ingresos.js';
 import gastosRoutes from './routes/gastos.js';
 import horasRoutes from './routes/horas.js';
@@ -24,7 +25,7 @@ const PUBLIC = join(__dirname, '../public');
 const APP_DIR = join(__dirname, 'app');
 const STORAGE_DIR = join(__dirname, 'storage');
 
-for (const dir of ['contratos', 'facturas', 'presupuestos', 'recibos', 'proyectos']) {
+for (const dir of ['contratos', 'declaraciones', 'facturas', 'presupuestos', 'recibos', 'proyectos']) {
   mkdirSync(join(STORAGE_DIR, dir), { recursive: true });
 }
 
@@ -43,7 +44,7 @@ const app = Fastify({
   rewriteUrl(req) {
     const host = (req.headers.host || '').split(':')[0];
     const isPlatformHost = host === 'app.caballerocano.com';
-    const alreadyRouted = req.url.startsWith('/api/') || req.url.startsWith('/storage/') || req.url.startsWith('/app/') || req.url.startsWith('/firmar/');
+    const alreadyRouted = req.url.startsWith('/api/') || req.url.startsWith('/storage/') || req.url.startsWith('/app/') || req.url.startsWith('/firmar/') || req.url.startsWith('/firmar-declaracion/');
     if (isPlatformHost && !alreadyRouted) {
       return req.url === '/' ? '/app/index.html' : `/app${req.url}`;
     }
@@ -71,6 +72,10 @@ app.get('/firmar/:token', (req, reply) => {
   reply.sendFile('firmar.html', APP_DIR);
 });
 
+app.get('/firmar-declaracion/:token', (req, reply) => {
+  reply.sendFile('firmar-declaracion.html', APP_DIR);
+});
+
 // Platform API routes
 app.register(authRoutes);
 app.register(clientesRoutes);
@@ -80,6 +85,7 @@ app.register(elementosRoutes);
 app.register(presupuestosRoutes);
 app.register(facturasRoutes);
 app.register(contratosRoutes);
+app.register(declaracionesRoutes);
 app.register(ingresosRoutes);
 app.register(gastosRoutes);
 app.register(horasRoutes);

@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS facturas (
   presupuesto_id INTEGER,
   numero TEXT UNIQUE,
   iva_porcentaje REAL DEFAULT 21,
+  metodo_pago TEXT,
   estado TEXT DEFAULT 'borrador',
   fecha_vencimiento TEXT,
   notas TEXT,
@@ -94,6 +95,30 @@ CREATE TABLE IF NOT EXISTS contratos (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contratos_numero ON contratos(numero) WHERE numero IS NOT NULL;
+
+-- Declaración responsable para aplicar el IVA reducido del 10% en obras de
+-- renovación/reparación de vivienda. Cuelga del proyecto (no de una factura
+-- concreta): factura_numero es un texto libre, editable, que se puede
+-- rellenar desde una de las facturas del proyecto solo como ayuda al crear
+-- el documento. Firmado con el mismo sistema que contratos (token público +
+-- firma dibujada + hash de verificación).
+CREATE TABLE IF NOT EXISTS declaraciones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  proyecto_id INTEGER REFERENCES proyectos(id),
+  numero TEXT,
+  token TEXT NOT NULL UNIQUE,
+  factura_numero TEXT,
+  descripcion_trabajos TEXT,
+  estado TEXT DEFAULT 'borrador',
+  firmado_at TEXT,
+  firmado_ip TEXT,
+  pdf_path TEXT,
+  pdf_hash TEXT,
+  expires_at TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_declaraciones_numero ON declaraciones(numero) WHERE numero IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS ingresos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

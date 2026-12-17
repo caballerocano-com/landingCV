@@ -83,6 +83,9 @@ function migrate() {
   if (tableExists('facturas') && !columnExists('facturas', 'es_rectificativa')) {
     db.exec(`ALTER TABLE facturas ADD COLUMN es_rectificativa INTEGER DEFAULT 0`);
   }
+  if (tableExists('facturas') && !columnExists('facturas', 'metodo_pago')) {
+    db.exec(`ALTER TABLE facturas ADD COLUMN metodo_pago TEXT`);
+  }
 
   // excluido lets a concepto be kept on the proyecto (e.g. to compare two
   // flooring options) while being left out of totals and of every PDF
@@ -108,6 +111,7 @@ function migrate() {
         presupuesto_id INTEGER,
         numero TEXT NOT NULL UNIQUE,
         iva_porcentaje REAL DEFAULT 21,
+        metodo_pago TEXT,
         estado TEXT DEFAULT 'borrador',
         fecha_vencimiento TEXT,
         notas TEXT,
@@ -116,8 +120,8 @@ function migrate() {
         factura_original_id INTEGER REFERENCES facturas(id),
         es_rectificativa INTEGER DEFAULT 0
       );
-      INSERT INTO facturas_migration_new (id, proyecto_id, presupuesto_id, numero, iva_porcentaje, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa)
-        SELECT id, proyecto_id, presupuesto_id, numero, iva_porcentaje, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa
+      INSERT INTO facturas_migration_new (id, proyecto_id, presupuesto_id, numero, iva_porcentaje, metodo_pago, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa)
+        SELECT id, proyecto_id, presupuesto_id, numero, iva_porcentaje, metodo_pago, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa
         FROM facturas;
       DROP TABLE facturas;
       ALTER TABLE facturas_migration_new RENAME TO facturas;
@@ -138,6 +142,7 @@ function migrate() {
         presupuesto_id INTEGER,
         numero TEXT UNIQUE,
         iva_porcentaje REAL DEFAULT 21,
+        metodo_pago TEXT,
         estado TEXT DEFAULT 'borrador',
         fecha_vencimiento TEXT,
         notas TEXT,
@@ -146,8 +151,8 @@ function migrate() {
         factura_original_id INTEGER REFERENCES facturas(id),
         es_rectificativa INTEGER DEFAULT 0
       );
-      INSERT INTO facturas_migration_nullable_numero (id, proyecto_id, presupuesto_id, numero, iva_porcentaje, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa)
-        SELECT id, proyecto_id, presupuesto_id, numero, iva_porcentaje, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa
+      INSERT INTO facturas_migration_nullable_numero (id, proyecto_id, presupuesto_id, numero, iva_porcentaje, metodo_pago, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa)
+        SELECT id, proyecto_id, presupuesto_id, numero, iva_porcentaje, metodo_pago, estado, fecha_vencimiento, notas, pdf_path, created_at, factura_original_id, es_rectificativa
         FROM facturas;
       DROP TABLE facturas;
       ALTER TABLE facturas_migration_nullable_numero RENAME TO facturas;
