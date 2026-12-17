@@ -426,6 +426,18 @@ function round2(n) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+// Used for a precio_unitario back-calculated from a desired total-con-IVA:
+// rounding that to 2 decimals (cents) almost never reproduces the target
+// total exactly once multiplied back by cantidad (e.g. 72h × 25,25€/h =
+// 1818,00€, not the 1818,18€ the total actually needs) — the per-unit price
+// has to carry more precision than the money amounts it's multiplied into
+// for cantidad × precio to land back on the cent. 4 decimals is enough
+// headroom for realistic hour/quantity counts without the field turning
+// into an unreadable float.
+function round4(n) {
+  return Math.round((n + Number.EPSILON) * 10000) / 10000;
+}
+
 function renderConceptos() {
   const addContainer = document.getElementById('conceptos-add');
   addContainer.textContent = '';
@@ -519,7 +531,11 @@ function renderConceptoForm(addContainer) {
   const form = el('form', { className: 'inline-form concept-form', style: 'flex-direction:column; align-items:stretch;' });
 
   const cantidadInput = el('input', { type: 'number', step: '0.01', value: '1' });
-  const precioInput = el('input', { type: 'number', step: '0.01', value: '0' });
+  // step="any": precio_unitario can carry more than 2 decimals when it's
+  // back-calculated from a "Total con IVA deseado" below — a stricter step
+  // would make the browser silently reject the typed/computed value as
+  // invalid and block the whole form from submitting.
+  const precioInput = el('input', { type: 'number', step: 'any', value: '0' });
   const unidadSelect = buildUnidadSelect('ud');
   const priceLabel = el('label', { text: precioLabelText('ud') });
   const priceError = el('p', { className: 'error-text', hidden: '' });
@@ -637,7 +653,7 @@ function renderConceptoForm(addContainer) {
     if (!totalConIva || !cantidad) return;
     const ivaPorcentaje = proyecto.iva_porcentaje ?? 21;
     const precioSinIva = totalConIva / cantidad / (1 + ivaPorcentaje / 100);
-    precioInput.value = round2(precioSinIva);
+    precioInput.value = round4(precioSinIva);
   }
 
   totalConIvaInput.addEventListener('input', recomputePrecioDesdeTotalConIva);
@@ -797,12 +813,45 @@ function buildConceptoRow(c) {
     await loadProject();
   });
 
-  const priceInput = el('input', { type: 'number', step: '0.01', style: 'width:90px;', title: precioLabelText(c.unidad) });
+  // step="any": see the matching comment on renderConceptoForm's precioInput
+  // — a precio back-calculated from "Total con IVA deseado" below can carry
+  // more than 2 decimals.
+  const priceInput = el('input', { type: 'number', step: 'any', style: 'width:90px;', title: precioLabelText(c.unidad) });
   priceInput.value = c.precio_unitario;
-  priceInput.addEventListener('change', async () => {
+
+  async function guardarPrecio() {
     await apiFetch(`/conceptos/${c.id}`, { method: 'PUT', body: JSON.stringify({ precio_unitario: parseFloat(priceInput.value) || 0 }) });
     await loadProject();
+  }
+  priceInput.addEventListener('change', guardarPrecio);
+
+  // Same back-calculation helper as "Añadir concepto", but for an existing
+  // concepto whose cantidad is already fixed (e.g. after "Usar horas
+  // reales"): type the total you want to charge WITH IVA and it works out
+  // the sin-IVA precio_unitario that reproduces it exactly, instead of
+  // adjusting precio by hand and hoping the rounding lands on the right cent.
+  const calcBtn = el('button', {
+    type: 'button',
+    className: 'btn-ghost',
+    title: 'Calcular precio desde un total con IVA',
+  }, [el('i', { className: 'ti ti-calculator' })]);
+
+  const totalConIvaRowInput = el('input', { type: 'number', step: '0.01', placeholder: 'Total con IVA', style: 'width:110px;' });
+  const calcWrap = el('span', { style: 'display:none; gap:6px; align-items:center;' }, [
+    totalConIvaRowInput,
+  ]);
+  calcBtn.addEventListener('click', () => {
+    calcWrap.style.display = calcWrap.style.display === 'none' ? 'inline-flex' : 'none';
+    if (calcWrap.style.display !== 'none') totalConIvaRowInput.focus();
   });
+  totalConIvaRowInput.addEventListener('input', () => {
+    const totalConIva = parseFloat(totalConIvaRowInput.value);
+    const cantidad = Number(c.cantidad);
+    if (!totalConIva || !cantidad) return;
+    const ivaPorcentaje = proyecto.iva_porcentaje ?? 21;
+    priceInput.value = round4(totalConIva / cantidad / (1 + ivaPorcentaje / 100));
+  });
+  totalConIvaRowInput.addEventListener('change', guardarPrecio);
 
   const deleteBtn = el('button', { type: 'button', className: 'btn-ghost', text: '🗑' });
   deleteBtn.addEventListener('click', () => {
@@ -827,6 +876,8 @@ function buildConceptoRow(c) {
       }),
     ]),
     priceInput,
+    calcBtn,
+    calcWrap,
     deleteBtn,
   ]);
   item.appendChild(mainRow);
