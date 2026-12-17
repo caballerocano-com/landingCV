@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS proyectos (
   tipo_servicio TEXT,
   direccion_obra TEXT,
   estado TEXT DEFAULT 'creado',
+  -- Default IVA for this proyecto's conceptos totals preview, presupuestos
+  -- and encargos (which have no IVA field of their own). A factura keeps
+  -- its own iva_porcentaje, picked up from this default only when created.
+  iva_porcentaje REAL DEFAULT 21,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );

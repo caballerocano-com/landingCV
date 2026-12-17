@@ -185,7 +185,7 @@ export async function buildPresupuestoPDF({ presupuesto, proyecto, cliente, conc
   drawProjectBlock(doc, proyecto);
 
   const subtotal = drawConceptsTable(doc, conceptos);
-  const { total } = drawTotals(doc, subtotal, 21);
+  const { total } = drawTotals(doc, subtotal, proyecto?.iva_porcentaje ?? 21);
 
   if (presupuesto.porcentaje_cobro && presupuesto.porcentaje_cobro < 100) {
     const solicitado = total * (presupuesto.porcentaje_cobro / 100);
@@ -399,7 +399,7 @@ export async function buildContratoPDF({
   drawProjectBlock(doc, proyecto);
 
   const subtotal = drawConceptsTable(doc, conceptos);
-  drawTotals(doc, subtotal, 21);
+  drawTotals(doc, subtotal, proyecto?.iva_porcentaje ?? 21);
 
   // Condiciones de pago, Formas de pago and Firma are stacked sequentially,
   // full width — never in a side column — each its own labeled block.

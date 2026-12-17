@@ -87,6 +87,10 @@ function migrate() {
     db.exec(`ALTER TABLE facturas ADD COLUMN metodo_pago TEXT`);
   }
 
+  if (tableExists('proyectos') && !columnExists('proyectos', 'iva_porcentaje')) {
+    db.exec(`ALTER TABLE proyectos ADD COLUMN iva_porcentaje REAL DEFAULT 21`);
+  }
+
   // excluido lets a concepto be kept on the proyecto (e.g. to compare two
   // flooring options) while being left out of totals and of every PDF
   // generated from this point on, without deleting it.
@@ -217,11 +221,12 @@ function migrate() {
           tipo_servicio TEXT,
           direccion_obra TEXT,
           estado TEXT DEFAULT 'creado',
+          iva_porcentaje REAL DEFAULT 21,
           created_at TEXT DEFAULT (datetime('now')),
           updated_at TEXT DEFAULT (datetime('now'))
         );
-        INSERT INTO proyectos_migration_new (id, cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado, created_at, updated_at)
-          SELECT id, cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado, created_at, updated_at
+        INSERT INTO proyectos_migration_new (id, cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado, iva_porcentaje, created_at, updated_at)
+          SELECT id, cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado, iva_porcentaje, created_at, updated_at
           FROM proyectos;
         DROP TABLE proyectos;
         ALTER TABLE proyectos_migration_new RENAME TO proyectos;

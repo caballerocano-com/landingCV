@@ -248,6 +248,24 @@ function renderHeader() {
   controls.appendChild(select);
   controls.appendChild(badge(proyecto.estado));
 
+  // Default IVA for this proyecto: drives the Conceptos totals preview and
+  // the presupuesto/encargo PDFs (which have no IVA field of their own) —
+  // changing it here is what keeps those previews "cuadrando" with whatever
+  // rate ends up chosen on the actual factura.
+  const ivaField = el('div', { style: 'display:flex; align-items:center; gap:6px;' }, [
+    el('span', { className: 'text-muted', text: 'IVA del proyecto:' }),
+  ]);
+  const ivaProyectoSelect = buildIvaSelect(proyecto.iva_porcentaje);
+  ivaProyectoSelect.addEventListener('change', async () => {
+    proyecto = await apiFetch(`/proyectos/${proyectoId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ iva_porcentaje: Number(ivaProyectoSelect.value) }),
+    });
+    await loadProject();
+  });
+  ivaField.appendChild(ivaProyectoSelect);
+  controls.appendChild(ivaField);
+
   const editBtn = el('button', { className: 'btn btn-secondary btn-sm', text: 'Editar datos' });
   editBtn.addEventListener('click', () => toggleEditForm(container));
   controls.appendChild(editBtn);
@@ -431,12 +449,13 @@ function renderConceptos() {
     listEl.appendChild(buildConceptoRow(c));
   }
 
-  const iva = subtotal * 0.21;
+  const ivaPorcentaje = proyecto.iva_porcentaje ?? 21;
+  const iva = subtotal * (ivaPorcentaje / 100);
   const total = subtotal + iva;
   const totalsEl = document.getElementById('conceptos-totals');
   totalsEl.textContent = '';
   totalsEl.appendChild(totalItem('Subtotal', formatMoney(subtotal)));
-  totalsEl.appendChild(totalItem('IVA (21%)', formatMoney(iva)));
+  totalsEl.appendChild(totalItem(`IVA (${ivaPorcentaje}%)`, formatMoney(iva)));
   totalsEl.appendChild(totalItem('TOTAL', formatMoney(total), true));
 
   initConceptosDragAndDrop(listEl);
@@ -1378,7 +1397,7 @@ function renderFacturas() {
   const formWrap = document.getElementById('facturas-form-wrap');
   formWrap.textContent = '';
   const form = el('form', { className: 'inline-form' });
-  const nuevaIvaSelect = buildIvaSelect(21);
+  const nuevaIvaSelect = buildIvaSelect(proyecto.iva_porcentaje);
   const nuevaMetodoPagoSelect = buildMetodoPagoSelect('');
   form.appendChild(fieldWrap('IVA', nuevaIvaSelect));
   form.appendChild(fieldWrap('Método de pago', nuevaMetodoPagoSelect));

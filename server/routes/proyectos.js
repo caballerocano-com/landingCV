@@ -50,19 +50,20 @@ export default async function proyectosRoutes(app) {
   });
 
   app.post('/api/proyectos', async (req, reply) => {
-    const { cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado } = req.body || {};
+    const { cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado, iva_porcentaje } = req.body || {};
     if (!nombre) return reply.code(400).send({ error: 'nombre es obligatorio' });
 
     const result = db.prepare(
-      `INSERT INTO proyectos (cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO proyectos (cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, estado, iva_porcentaje)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(
       cliente_id || null,
       nombre,
       descripcion || null,
       tipo_servicio || null,
       direccion_obra || null,
-      estado && ESTADOS.includes(estado) ? estado : 'creado'
+      estado && ESTADOS.includes(estado) ? estado : 'creado',
+      iva_porcentaje ?? 21
     );
 
     return db.prepare('SELECT * FROM proyectos WHERE id = ?').get(result.lastInsertRowid);
@@ -117,9 +118,9 @@ export default async function proyectosRoutes(app) {
     const existing = db.prepare('SELECT * FROM proyectos WHERE id = ?').get(req.params.id);
     if (!existing) return reply.code(404).send({ error: 'No encontrado' });
 
-    const { cliente_id, nombre, descripcion, tipo_servicio, direccion_obra } = req.body || {};
+    const { cliente_id, nombre, descripcion, tipo_servicio, direccion_obra, iva_porcentaje } = req.body || {};
     db.prepare(
-      `UPDATE proyectos SET cliente_id = ?, nombre = ?, descripcion = ?, tipo_servicio = ?, direccion_obra = ?, updated_at = datetime('now')
+      `UPDATE proyectos SET cliente_id = ?, nombre = ?, descripcion = ?, tipo_servicio = ?, direccion_obra = ?, iva_porcentaje = ?, updated_at = datetime('now')
        WHERE id = ?`
     ).run(
       cliente_id ?? existing.cliente_id,
@@ -127,6 +128,7 @@ export default async function proyectosRoutes(app) {
       descripcion ?? existing.descripcion,
       tipo_servicio ?? existing.tipo_servicio,
       direccion_obra ?? existing.direccion_obra,
+      iva_porcentaje ?? existing.iva_porcentaje,
       req.params.id
     );
 

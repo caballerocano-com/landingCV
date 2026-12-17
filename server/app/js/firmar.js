@@ -64,7 +64,8 @@ function renderContract(data) {
       el('div', { text: formatMoney(lineTotal) }),
     ]));
   }
-  const iva = subtotal * 0.21;
+  const ivaPorcentaje = proyecto?.iva_porcentaje ?? 21;
+  const iva = subtotal * (ivaPorcentaje / 100);
   const total = subtotal + iva;
   const totalsEl = document.getElementById('contract-totals');
   totalsEl.appendChild(el('div', { className: 'totals-row__item' }, [
@@ -72,7 +73,7 @@ function renderContract(data) {
     el('div', { className: 'totals-row__value', text: formatMoney(subtotal) }),
   ]));
   totalsEl.appendChild(el('div', { className: 'totals-row__item' }, [
-    el('div', { className: 'totals-row__label', text: 'IVA (21%)' }),
+    el('div', { className: 'totals-row__label', text: `IVA (${ivaPorcentaje}%)` }),
     el('div', { className: 'totals-row__value', text: formatMoney(iva) }),
   ]));
   totalsEl.appendChild(el('div', { className: 'totals-row__item' }, [
